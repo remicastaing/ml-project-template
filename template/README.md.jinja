@@ -4,14 +4,15 @@
 
 ## Démarrer
 
+L'instanciation (`copier copy --trust`) a déjà fait : `git init`, `.env` copié depuis `.env.example`, `pixi install`, `specify init` (spec-kit + skills `/speckit-*`), la constitution installée dans `.specify/memory/constitution.md`, et un premier commit. Reste à toi :
+
 ```bash
-cp .env.example .env            # puis renseigner DATA_ROOT (hors dépôt)
-pixi install
+$EDITOR .env                    # vérifier DATA_ROOT (hors dépôt, jamais commité)
 pixi run test
-claude                          # Claude Code lit CLAUDE.md
+claude                          # Claude Code lit CLAUDE.md ; le plugin vaultkit doit être installé sur la machine
 ```
 
-Puis, une fois : `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git && specify init . --ai claude`, et dans Claude Code `/speckit.constitution` en collant `.claude/constitution-seed.md`.
+Si une étape automatique a échoué (message `>>>` à l'instanciation), la commande à relancer y est indiquée.
 
 ## Où est quoi
 

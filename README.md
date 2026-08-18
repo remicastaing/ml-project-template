@@ -5,15 +5,12 @@ Gabarit **copier** d'un projet de machine learning tel qu'AFIB-Predict l'a stabi
 ## Utiliser
 
 ```bash
-copier copy gh:remicastaing/ml-project-template mon-projet   # ou le chemin local du clone
-cd mon-projet && cp .env.example .env && pixi install && pixi run test
-git init && git add -A && git commit -m "chore: projet instancié depuis ml-project-template"
-uv tool install specify-cli --from git+https://github.com/github/spec-kit.git && specify init . --ai claude
+copier copy --trust gh:remicastaing/ml-project-template mon-projet   # ou le chemin local du clone
 ```
 
-Puis dans Claude Code : `/speckit.constitution` en collant `.claude/constitution-seed.md`, et l'installation du plugin de skills (`/plugin marketplace add remicastaing/project-kit` puis `/plugin install vaultkit@project-kit`).
+`--trust` autorise les tâches de mise en place, exécutées dans le projet à la création : `git init`, `.env` depuis `.env.example`, `pixi install`, `specify init` (spec-kit, tolérant si `uv` ou le réseau manquent), constitution installée dans `.specify/memory/constitution.md`, premier commit. Il reste à vérifier `DATA_ROOT` dans `.env` et, une fois par machine, à installer le plugin de skills (`/plugin marketplace add remicastaing/project-kit` puis `/plugin install vaultkit@project-kit`).
 
-Quand le gabarit évolue : `copier update` dans le projet repropage les changements (les réponses sont dans `.copier-answers.yml`).
+Quand le gabarit évolue : `copier update --trust` dans le projet repropage les changements (les tâches ne rejouent pas à l'update ; les réponses sont dans `.copier-answers.yml`).
 
 ## Ce que contient un projet instancié
 
@@ -35,5 +32,5 @@ Le pourquoi de chaque pièce : [docs/retex-afib-predict.md](docs/retex-afib-pred
 Le contenu instancié est sous `template/` ; les fichiers `.jinja` sont rendus, les autres copiés tels quels. Tester une modification :
 
 ```bash
-copier copy --defaults --data project_name=demo --data package_name=demo --trust . /tmp/demo && (cd /tmp/demo && pixi install && pixi run test)
+copier copy --trust --defaults --vcs-ref HEAD --data project_name=demo --data package_name=demo . /tmp/demo && (cd /tmp/demo && pixi run test)   # --vcs-ref HEAD : sinon copier prend le dernier tag
 ```
