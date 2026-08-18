@@ -1,0 +1,17 @@
+# Réglages du lieur automatique de wikilinks (scripts/wikilink.py).
+#
+# Le lexique lui-même est dérivé des titres et du champ `aliases:` des notes de
+# docs/concepts/ : rien à recopier ici. Ce fichier ne sert qu'aux exceptions.
+
+# Termes qu'il ne faut JAMAIS lier automatiquement, parce qu'ils sont ambigus ou
+# omniprésents dans ce vault. Ajouter chaque terme avec son motif, en commentaire :
+# c'est un piège constaté, pas une précaution théorique.
+ignore = []
+
+# En dessous de cette longueur (et pour tout sigle en majuscules), la casse compte.
+case_sensitive_max_length = 4
+
+# Cibles de wikilink qui ne résolvent volontairement vers aucune note (gabarits reproduits
+# en clair dans une note de référence, par exemple). Les placeholders légitimes — une note à
+# écrire — doivent rester signalés tant qu'elle n'existe pas.
+allow_dangling = ["…", "lecture associée", "spec concernée"]

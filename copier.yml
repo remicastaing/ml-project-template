@@ -1,0 +1,55 @@
+# ml-project-template — gabarit copier d'un projet de machine learning piloté par specs,
+# exécuté par Claude Code, documenté dans un vault Obsidian (docs/) et reproductible par pixi.
+#
+#   copier copy gh:<toi>/ml-project-template mon-projet     # instancier
+#   copier update                                            # repropager les évolutions du gabarit
+#
+# Le contenu instancié vit sous template/ ; ce fichier ne contient que les questions.
+
+_subdirectory: template
+_min_copier_version: "9.0.0"
+_templates_suffix: .jinja
+_answers_file: .copier-answers.yml
+
+project_name:
+  type: str
+  help: Nom du projet (slug en minuscules avec tirets, ex. mon-projet)
+  validator: "{% if not project_name | regex_search('^[a-z][a-z0-9-]+$') %}slug en minuscules, chiffres et tirets{% endif %}"
+
+package_name:
+  type: str
+  help: Nom du paquet Python (minuscules sans tiret, ex. monprojet)
+  default: "{{ project_name | replace('-', '') }}"
+  validator: "{% if not package_name | regex_search('^[a-z][a-z0-9_]+$') %}identifiant Python en minuscules{% endif %}"
+
+project_description:
+  type: str
+  help: Une ligne — ce que le projet cherche à prédire ou à démontrer
+  default: ""
+
+python_version:
+  type: str
+  help: Version de Python de l'environnement principal
+  default: "3.11"
+  choices: ["3.11", "3.12", "3.13"]
+
+platform:
+  type: str
+  help: Plateforme pixi du poste de travail
+  default: osx-arm64
+  choices: [osx-arm64, osx-64, linux-64, win-64]
+
+data_root_hint:
+  type: str
+  help: Chemin des données hors dépôt (valeur de DATA_ROOT dans .env ; jamais commitée)
+  default: /Volumes/DATA/{{ project_name }}
+
+data_extensions:
+  type: str
+  help: Extensions de fichiers de données à ignorer par git, séparées par des espaces (en plus de parquet/npy/pt/h5/csv)
+  default: ""
+
+author:
+  type: str
+  help: Auteur (git)
+  default: ""

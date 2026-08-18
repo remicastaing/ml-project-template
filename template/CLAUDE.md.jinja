@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@.claude/CLAUDE-gestion.md
+
+# {{ project_name }} — conventions propres au projet
+
+{{ project_description if project_description else "TODO — une ligne : ce que le projet cherche à prédire ou à démontrer." }}
+
+## Commandes courantes
+
+```bash
+pixi run nb              # éditeur marimo (notebooks réactifs)
+pixi run test            # tous les tests (pixi run test tests/test_x.py pour un fichier)
+pixi run progress        # avancement des traitements longs
+# TODO — les tâches du pipeline, dans l'ordre d'exécution (pixi run cohort, pixi run features, …)
+```
+
+Usage détaillé : `docs/reference/commandes-pixi.md`.
+
+## Architecture du projet (cible)
+
+```
+{{ project_name }}/
+├── src/{{ package_name }}/
+│   ├── runstate.py        # avancement des traitements longs (pixi run progress)
+│   ├── completion.py      # marqueur done.json (idempotence des étapes)
+│   └── TODO               # les modules du pipeline
+├── tests/                 # un test par fonction de transformation de données
+├── notebooks/             # marimo (.py)
+├── scripts/               # outillage du vault (md_unwrap, wikilink, vault_index) et scripts de run
+├── specs/                 # specs spec-kit, une par brique
+├── docs/                  # vault Obsidian (voir la couche générique)
+├── .env                   # DATA_ROOT=… — jamais commité
+├── pixi.toml · CLAUDE.md
+```
+
+La pipeline type : TODO (`etape1.py` → artefact Parquet → `etape2.py` → … → évaluation).
+
+## Données (CRITIQUE)
+- Sources : TODO (jeu de données, licence ou DUA, ce qui ne sort jamais du poste).
+- Structure sous `DATA_ROOT` : `raw/` (TODO) et `derived/` (TODO).
+- Règles propres à ces données : TODO (ex. « les dérivés des signaux restent soumis à la DUA », « aucun identifiant dans les rapports »).
+
+## Méthodologie (non négociable)
+- Unité de split : TODO (ex. au niveau patient, jamais au niveau enregistrement).
+- Anti-fuite temporelle : TODO (aucune variable postérieure à l'instant de référence n'entre dans un modèle).
+- Baseline obligatoire avant tout modèle complexe : TODO.
+- TODO — les deux ou trois autres invariants du domaine.

@@ -1,0 +1,96 @@
+# Conventions de gestion de projet (couche générique)
+
+> Ce fichier est importé par `CLAUDE.md` (`@.claude/CLAUDE-gestion.md`). Il porte les conventions **communes à tous les projets** montés avec `ml-project-template` : environnement, vault, mise en forme, runs longs, workflow spec-kit et post-implémentation. Il évolue avec le gabarit (`copier update`) ; ce qui est propre au projet — données, méthodologie, architecture, commandes — s'écrit dans `CLAUDE.md`, pas ici.
+
+## Environnement
+- Toute commande passe par `pixi run …`. Ne jamais utiliser pip/conda directement.
+- Ajouter une dépendance = modifier `pixi.toml` puis `pixi install`. Jamais d'install ad hoc.
+- `pixi task list` documente chaque commande en une ligne ; usage détaillé dans `docs/reference/commandes-pixi.md`.
+- Les notebooks marimo sont des fichiers `.py` ordinaires dans `notebooks/` : Claude Code les lit et les édite comme du Python normal.
+
+## Lancer un traitement long (obligatoire)
+
+Avant de lancer tout traitement susceptible de dépasser quelques minutes — extraction, construction de cohorte, balayage, entraînement local ou distant — **vérifier son avancement plutôt que de le supposer** :
+
+```bash
+pixi run progress
+```
+
+Il rend, pour chaque traitement suivi, les unités faites sur le total, le débit et l'heure de fin estimée, et **marque comme périmé** tout état non rafraîchi depuis plus que son intervalle. Un état terminal n'est jamais périmé : il est fini, pas en retard.
+
+- **Un état périmé signale un traitement mort, pas lent.** C'est ce qu'un journal vide ne permet pas de distinguer, et ce qui invite à empiler une relance — sur une plateforme facturée à l'heure, on paie alors deux fois.
+- **Un avertissement de doublon au démarrage est à prendre au sérieux.** Il signifie qu'un autre traitement vise déjà la même sortie ; il faut en arrêter un, et le choix demande de regarder leur avancement respectif.
+- **Tout nouveau traitement long s'instrumente dès son écriture** avec `{{ package_name }}.runstate.RunState` (gestionnaire de contexte : `open(...)`, `tick()`, `close()`). C'est celui qui travaille qui sait où il en est ; un observateur extérieur ne voit qu'un processus.
+
+## Conventions de notes (le vault Obsidian EST le dossier docs/)
+
+```
+docs/  (= vault)
+├── index.md                    ← SEULE note à la racine (carte courte + ordre de lecture)
+├── reference/                  ← documents de projet (planification, données, commandes…)
+├── concepts/                   ← base de connaissance (notes atomiques), _MOC.md thématique
+├── decisions/                  ← ADR 0001-, 0002-   (séquence réelle)
+├── journal/                    ← AAAA-MM-JJ          (séquence réelle)
+├── lectures/                   ← fiches de lecture ; sources/ pour les PDF (hors git)
+├── templates/                  ← gabarits (concept, decision, journal, rapport, exploration)
+├── backlog/                    ← backlog.md + une fiche de dette par sujet
+├── cours/<slug>/               ← parcours linéaires (chapitres 00-, 01-…)
+├── explorations/               ← réponses citées à une question posée au vault (skill ask-vault), datées et jetables
+├── cohorts/<cohort_id>/        ← rapports générés (identifiés par hash)
+└── experiments/<approche>/<experiment_id>/  ← rapports générés (identifiés par hash)
+```
+
+- Toute note de connaissance / décision / journal va SOUS `docs/`, jamais ailleurs. Ne JAMAIS créer de `docs/` dans `docs/`.
+- Un dossier par NATURE de note ; la nature d'une note se lit à son dossier, jamais à son nom. Emplacement par type : concept → `concepts/` ; décision → `decisions/` ; journal → `journal/` ; gabarit → `templates/` ; backlog → `backlog/` ; cours → `cours/<slug>/` ; exploration → `explorations/` ; rapport généré → `cohorts/<id>/` ou `experiments/<approche>/<id>/`. Pas de dossier `specs/` dans `docs/` : les specs vivent dans `specs/` à la racine (spec-kit).
+- Liens internes en WIKILINKS par NOM : `[[Nom de note]]` — jamais de chemin de fichier. Section : `[[Note#Titre exact]]`. Lier une note à écrire est un placeholder accepté ; ne PAS fabriquer de référence précise (numéro d'ADR, nom de fichier) non vérifiée : laisser un TODO.
+- Préfixes numériques réservés aux vraies séquences : journal (AAAA-MM-JJ), ADR (0001-), chapitres de cours (00-). Aucun préfixe numérique ailleurs.
+- Les rapports de `cohorts/` et `experiments/` sont des **artefacts générés** identifiés par un hash de leurs paramètres — le même sur disque (`$DATA_ROOT`) et dans le vault — pas des notes rédigées : leurs chiffres viennent des fichiers d'artefacts, jamais d'une recopie ; ils échappent aux règles de nommage et de wikilinks des autres dossiers.
+- Une note est soit rédigée (par un humain, éventuellement avec un brouillon d'agent), soit générée depuis un artefact — jamais un mélange des deux dans un même fichier.
+- Toute note de `concepts/` déclare ses synonymes et sigles en front matter (`aliases: […]`) : c'est le lexique du lieur automatique. Un concept mentionné dans une note est lié à sa page **une fois par note**, à sa première occurrence, en gardant le mot de la prose en libellé (`[[Nom du concept|mot]]`). Pas de lien dans les titres, tableaux, blocs de code ni front matter.
+- Navigation par `index.md`, wikilinks et tags — jamais par l'ordre des fichiers. `index.md` reste une carte courte ; l'inventaire vit dans les `_MOC.md`.
+
+Filets de sécurité (scripts sous `scripts/`, hooks PostToolUse dans `.claude/settings.json`) :
+- `pixi run wikilink` audite le vault (mentions non liées, liens cassés, liens par chemin, concepts orphelins) ; `--diff` montre, `--write` pose. Le hook signale les manques sur chaque `.md` écrit sous `docs/` sans rien modifier : les liens restent posés sciemment. Termes ambigus en quarantaine dans `docs/.wikilex.toml`, avec le motif. `pixi run vault resolve|backlinks|tag <arg>` interroge le graphe sans rien écrire.
+- `pixi run vault-index` complète les cartes `_MOC.md` et `index.md` avec les notes qui n'y figurent pas — par complétion, jamais par régénération : entrée insérée à la bonne place de la bonne section, aucune ligne existante modifiée (contrat dans `docs/.vault-index.toml`) ; `--diff`, `--write`, `--check` (code 1 s'il manque une entrée). Le hook le lance après chaque `.md` écrit sous `docs/` et signale les entrées insérées ; le résumé vient du front matter `summary:` sinon du titre, `theme:` désigne la section d'accueil.
+
+## Mise en forme des fichiers Markdown (tout le projet)
+
+JAMAIS de retour à la ligne au milieu d'un paragraphe ou d'une phrase. Un paragraphe = une seule ligne source, aussi longue que nécessaire ; c'est l'éditeur qui replie. Les coupures à 80 ou 100 colonnes sont invisibles au rendu mais cassent l'édition dans Obsidian et rendent les diffs git illisibles. La règle vaut pour tout `.md` du projet ; un item de liste = une ligne. Seules exceptions : blocs de code, tableaux, front matter YAML, titres de callouts Obsidian, sauts de ligne explicites (deux espaces en fin de ligne).
+
+Filet : `pixi run md-unwrap` (ou `scripts/md_unwrap.py <chemin> --write|--diff`) déplie ; le hook PostToolUse le lance sur tout `.md` écrit. Le hook rattrape, il ne dispense pas d'écrire correctement du premier coup.
+
+## Données (patron — le contenu est dans CLAUDE.md)
+- Les données vivent hors du dépôt, sous `DATA_ROOT` (`.env`, jamais commité, jamais en dur dans le code) : `$DATA_ROOT/raw/` (sources) et `$DATA_ROOT/derived/` (artefacts calculés).
+- Ne JAMAIS committer de données, de dérivés (embeddings, prédictions par individu), ni de secrets ; ne JAMAIS les envoyer à un service externe. Ces règles sont tenues mécaniquement (`.gitignore`) et rappelées, pas déléguées à la vigilance.
+
+## Code
+- Python, type hints, fonctions courtes et testées. Toute fonction de transformation de données a un test.
+- Données tabulaires en Polars/Parquet plutôt qu'en gros CSV relus en boucle.
+- Pas de sur-ingénierie : la solution la plus simple qui passe les tests. Une étape qui écrit sur disque dépose un marqueur `done.json` en dernier (`{{ package_name }}.completion`) : sa présence atteste que l'étape s'est terminée entièrement, et permet le skip-si-déjà-fait.
+
+## Workflow spec-kit
+Le travail est structuré par spec-kit : `/speckit.specify` → `/speckit.plan` → `/speckit.tasks` → `/speckit.implement`. Toujours commencer par une spec explicite avant d'implémenter une nouvelle brique **du projet** (données, cohorte, features, modèles, évaluation, plateforme de calcul). L'outillage de **gestion du projet** — scripts du vault, hooks, skills de bookkeeping — n'en relève pas : un script court, ses tests et sa ligne dans `commandes-pixi.md` suffisent. La constitution (`.specify/memory/constitution.md`) ne parle que d'ingénierie ; la conception de l'étude vit dans `docs/reference/planification.md` et dans les critères d'acceptation de chaque spec.
+
+## Workflow post-implémentation (obligatoire)
+
+Après toute implémentation de code terminée et testée, AVANT de t'arrêter :
+1. Vérifier si un fichier sous `docs/` est rendu obsolète par le changement (journal du jour, `planification.md`, `commandes-pixi.md`, note de rapport concernée). Lister précisément ce qui diverge entre le code et la doc.
+2. PROPOSER les mises à jour de `docs/` — ne JAMAIS les appliquer sans validation explicite. L'interprétation méthodologique reste à l'humain ; tu rédiges des brouillons à corriger, pas des conclusions.
+3. Proposer un message de commit (format conventionnel), lister les fichiers inclus ET exclus, puis ATTENDRE l'accord explicite avant `git add`/`git commit`.
+4. Ne jamais `git push` : action manuelle réservée à l'humain.
+
+Gouvernance : aucune donnée ni dérivé ne doit jamais entrer dans un commit.
+
+## Behavioral guidelines to reduce common LLM coding mistakes
+
+### 1. Think Before Coding
+**Don't assume. Don't hide confusion. Surface tradeoffs.** State your assumptions explicitly ; if uncertain, ask. If multiple interpretations exist, present them — don't pick silently. If a simpler approach exists, say so ; push back when warranted. If something is unclear, stop, name what's confusing, ask.
+
+### 2. Simplicity First
+**Minimum code that solves the problem. Nothing speculative.** No features beyond what was asked ; no abstractions for single-use code ; no "flexibility" that wasn't requested ; no error handling for impossible scenarios. If you write 200 lines and it could be 50, rewrite it. Ask yourself : "Would a senior engineer say this is overcomplicated?" If yes, simplify.
+
+### 3. Surgical Changes
+**Touch only what you must. Clean up only your own mess.** Don't "improve" adjacent code, comments, or formatting ; don't refactor what isn't broken ; match existing style. Remove imports/variables/functions that YOUR changes made unused ; don't remove pre-existing dead code unless asked. The test : every changed line should trace directly to the user's request.
+
+### 4. Goal-Driven Execution
+**Define success criteria. Loop until verified.** "Add validation" → "Write tests for invalid inputs, then make them pass" ; "Fix the bug" → "Write a test that reproduces it, then make it pass". For multi-step tasks, state a brief plan (step → verify). Strong success criteria let you loop independently.

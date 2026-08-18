@@ -1,0 +1,43 @@
+[workspace]
+name = "{{ project_name }}"
+channels = ["conda-forge"]
+platforms = ["{{ platform }}"]
+
+[dependencies]
+python = "{{ python_version }}.*"
+pytest = "*"
+# Ajouter ici les dépendances scientifiques du projet (numpy, polars, pyarrow, scikit-learn…) :
+# une dépendance = une ligne dans ce fichier puis `pixi install`. Jamais d'install ad hoc.
+
+[pypi-dependencies]
+{{ project_name }} = { path = ".", editable = true }   # le paquet src/{{ package_name }} importable partout
+marimo = "*"                 # notebooks réactifs, stockés en .py sous notebooks/
+
+[tasks.nb]
+cmd = "marimo edit"
+description = "Ouvre l'éditeur de notebooks marimo (fichiers .py sous notebooks/)."
+
+[tasks.test]
+cmd = "pytest"
+description = "Lance la suite de tests (pixi run test tests/test_x.py pour un seul fichier)."
+
+[tasks.progress]
+cmd = "python -m {{ package_name }}.runstate"
+env = { PYTHONPATH = "src" }
+description = "Avancement des traitements longs en cours (unités faites, débit, fin estimée). Signale les états périmés — un run mort ne se distingue pas d'un run lent autrement. Code de sortie non nul si l'un d'eux l'est."
+
+[tasks.md-unwrap]
+cmd = "python scripts/md_unwrap.py docs specs --write"
+description = "Déplie les paragraphes Markdown hard-wrappés (un paragraphe = une ligne source) sous docs/ et specs/. --diff pour l'aperçu."
+
+[tasks.wikilink]
+cmd = "python scripts/wikilink.py docs/"
+description = "Audite les wikilinks du vault (mentions non liées, liens cassés, concepts orphelins). --diff pour l'aperçu, --write pour poser les liens manquants."
+
+[tasks.vault]
+cmd = "python scripts/wikilink.py"
+description = "Interroge le graphe du vault : `resolve <nom>`, `backlinks <nom>`, `tag <tag>`."
+
+[tasks.vault-index]
+cmd = "python scripts/vault_index.py"
+description = "Complète les cartes (_MOC.md) et l'index avec les notes qui n'y figurent pas (docs/.vault-index.toml). Sans option : rapport ; --diff ; --write ; --check (code 1 s'il manque une entrée). Ne modifie jamais une ligne existante."

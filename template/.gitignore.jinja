@@ -1,0 +1,55 @@
+# pixi
+.pixi/*
+!.pixi/config.toml
+
+# Données et dérivés — JAMAIS commités (elles vivent sous DATA_ROOT, hors dépôt)
+data/
+*.parquet
+*.npy
+*.pt
+*.h5
+*.hdf5
+*.csv
+*.csv.gz
+checkpoints/
+models/
+*.ckpt
+*.pkl
+*.joblib
+mlruns/
+{%- for ext in data_extensions.split() %}
+*.{{ ext | trim('.') }}
+{%- endfor %}
+
+# Secrets et config locale
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.claude/worktrees/
+
+# Réponses copier : versionnées (c'est ce qui permet `copier update`)
+!.copier-answers.yml
+
+# Caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.marimo/
+*.ipynb_checkpoints/
+*.log
+logs/
+tmp/
+.DS_Store
+**/.DS_Store
+
+# Obsidian : espace de travail local, pas de contenu
+**/.obsidian/workspace.json
+**/.obsidian/workspace-mobile.json
+**/.obsidian/graph.json
+
+# Sources d'articles et illustrations (droits tiers) : seules les fiches .md sont versionnées
+docs/lectures/sources/*.pdf
+docs/lectures/illustrations/

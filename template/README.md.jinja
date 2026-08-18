@@ -1,0 +1,23 @@
+# {{ project_name }}
+
+{{ project_description if project_description else "TODO — une ligne." }}
+
+## Démarrer
+
+```bash
+cp .env.example .env            # puis renseigner DATA_ROOT (hors dépôt)
+pixi install
+pixi run test
+claude                          # Claude Code lit CLAUDE.md
+```
+
+Puis, une fois : `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git && specify init . --ai claude`, et dans Claude Code `/speckit.constitution` en collant `.claude/constitution-seed.md`.
+
+## Où est quoi
+
+- `docs/` — le vault (Obsidian) : `index.md` est la carte, `reference/planification.md` la conception de l'étude, `decisions/` les ADR, `journal/` le journal de bord.
+- `specs/` — les specs (spec-kit), une par brique du projet.
+- `src/{{ package_name }}/` — le code ; `tests/` — les tests ; `notebooks/` — marimo.
+- `CLAUDE.md` — le contrat avec Claude Code (couche générique importée depuis `.claude/CLAUDE-gestion.md`, couche projet à compléter).
+
+Gabarit : `ml-project-template` (copier). Pour repropager ses évolutions : `copier update`.

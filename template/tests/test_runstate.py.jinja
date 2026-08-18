@@ -1,0 +1,261 @@
+"""État d'avancement des traitements longs (spec 021).
+
+Ce qui est testé ici n'est pas le cas nominal — un compteur qui monte — mais les trois situations
+où l'absence d'information coûte une décision : un traitement qu'on ne sait pas distinguer d'un
+mort, un doublon qu'on ne voit pas, et une observation qui casserait ce qu'elle observe.
+
+L'incident fondateur, le 2026-08-16 : une extraction de 138 083 signaux lancée en détaché n'avait
+laissé après une heure qu'un fichier de 327 octets écrit au démarrage. Impossible de distinguer
+10 % de 90 %, donc impossible de décider d'attendre, de relancer ou de couper.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from {{ package_name }}.runstate import RunState, lire_etats, verdict
+
+
+def _etat(dossier, **surcharges):
+    """Écrit un état à la main — permet de fabriquer des situations qu'on ne veut pas attendre."""
+    base = {
+        "kind": "embeddings", "id": "cohorte/encodeur", "unite": "patient",
+        "started_utc": "2026-08-16T14:17:00+00:00", "updated_utc": "2026-08-16T14:20:00+00:00",
+        "interval_s": 10.0, "done": 100, "total": 1000, "rate_per_s": 0.5,
+        "eta_utc": None, "status": "running", "pid": 1, "host": "test", "device": "cpu",
+        "note": None,
+    }
+    base.update(surcharges)
+    chemin = dossier / "runs" / base["kind"] / base["id"] / "state.json"
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    chemin.write_text(json.dumps(base))
+    return chemin
+
+
+def _maintenant(decalage_s=0.0):
+    return (datetime.now(timezone.utc) + timedelta(seconds=decalage_s)).isoformat()
+
+
+# --- Phase 2 : le module lui-même ----------------------------------------------------------------
+
+
+def test_an_opened_state_exists_before_any_unit_is_processed(tmp_path):
+    """Le cas limite fondateur : le répertoire de sortie n'existe qu'à la fin, donc l'état ne peut
+    pas l'attendre. Il doit être là dès la première seconde."""
+    st = RunState.open(kind="embeddings", id="c/e", total=1000, unite="patient", data_root=tmp_path)
+
+    d = json.loads(st.path.read_text())
+    assert d["status"] == "starting"
+    assert d["done"] == 0
+    assert d["total"] == 1000
+    assert d["interval_s"] > 0, "le lecteur doit savoir à partir de quand s'inquiéter"
+    st.close()
+
+
+def test_progress_rate_and_eta_appear_and_are_revised(tmp_path):
+    st = RunState.open(kind="embeddings", id="c/e", total=100, unite="patient",
+                       data_root=tmp_path, interval_s=0.0, interval_n=1)
+    for _ in range(10):
+        time.sleep(0.001)
+        st.tick()
+
+    d = json.loads(st.path.read_text())
+    assert d["status"] == "running"
+    assert d["done"] == 10
+    assert d["rate_per_s"] > 0
+    premier_eta = d["eta_utc"]
+    assert premier_eta is not None
+
+    time.sleep(0.05)  # le débit s'effondre
+    st.tick()
+    assert json.loads(st.path.read_text())["eta_utc"] != premier_eta, "l'ETA doit être révisée"
+    st.close()
+
+
+def test_an_unknown_total_still_reports_units_and_rate(tmp_path):
+    """Ne rien rendre serait pire que rendre une estimation absente."""
+    st = RunState.open(kind="sweep", id="c/s", total=None, unite="configuration",
+                       data_root=tmp_path, interval_s=0.0, interval_n=1)
+    st.tick()
+    st.tick()
+
+    d = json.loads(st.path.read_text())
+    assert d["done"] == 2
+    assert d["total"] is None
+    assert d["eta_utc"] is None
+    st.close()
+
+
+def test_closing_marks_a_terminal_status(tmp_path):
+    st = RunState.open(kind="cohort", id="c", total=10, unite="patient", data_root=tmp_path)
+    st.close()
+    assert json.loads(st.path.read_text())["status"] == "done"
+
+    st2 = RunState.open(kind="cohort", id="c2", total=10, unite="patient", data_root=tmp_path)
+    st2.interrupt("préavis Spot")
+    d = json.loads(st2.path.read_text())
+    assert d["status"] == "interrupted"
+    assert "Spot" in d["note"]
+
+
+def test_a_write_failure_never_stops_the_producer(tmp_path, monkeypatch):
+    """LE test qui protège le calcul. Un disque plein doit dégrader l'observabilité, pas détruire
+    quatre heures de passe avant."""
+    st = RunState.open(kind="embeddings", id="c/e", total=10, unite="patient",
+                       data_root=tmp_path, interval_s=0.0, interval_n=1)
+
+    def _explose(*a, **k):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("{{ package_name }}.runstate.os.replace", _explose)
+    for _ in range(5):
+        st.tick()  # ne doit rien lever
+    assert st.done == 5, "le compteur interne continue même si le disque refuse"
+    st.close()  # ne doit rien lever non plus
+
+
+def test_a_reader_never_sees_a_truncated_file(tmp_path):
+    """L'écriture passe par un fichier temporaire puis un renommage, atomique sur un même système
+    de fichiers : un lecteur voit l'ancien état complet ou le nouveau, jamais un JSON coupé."""
+    st = RunState.open(kind="embeddings", id="c/e", total=500, unite="patient",
+                       data_root=tmp_path, interval_s=0.0, interval_n=1)
+    for _ in range(50):
+        st.tick()
+        json.loads(st.path.read_text())  # lève si tronqué
+    st.close()
+
+
+# --- US2 : distinguer un vivant d'un mort --------------------------------------------------------
+
+
+def test_a_stale_state_is_flagged_with_its_age(tmp_path):
+    _etat(tmp_path, updated_utc=_maintenant(-3600), status="running", interval_s=10.0)
+    (etat,) = lire_etats(tmp_path)
+    v = verdict(etat)
+
+    assert v.perime
+    assert v.age_s > 3000
+
+
+def test_a_terminal_state_is_never_stale(tmp_path):
+    """Il n'est pas en retard, il est fini."""
+    _etat(tmp_path, updated_utc="2020-01-01T00:00:00+00:00", status="done")
+    (etat,) = lire_etats(tmp_path)
+
+    assert not verdict(etat).perime
+
+
+def test_starting_with_zero_units_is_not_an_anomaly(tmp_path):
+    """Un producteur peut mettre une minute à charger sa cohorte."""
+    _etat(tmp_path, updated_utc=_maintenant(-2), status="starting", done=0, interval_s=10.0)
+    (etat,) = lire_etats(tmp_path)
+
+    assert not verdict(etat).perime
+
+
+def test_a_resumed_run_reports_cumulative_progress(tmp_path):
+    """Après reprise, `done` compte le travail total et non celui de la tranche courante."""
+    st = RunState.open(kind="finetune", id="h", total=100, unite="époque", data_root=tmp_path,
+                       done_initial=40, interval_s=0.0, interval_n=1)
+    st.tick()
+
+    assert json.loads(st.path.read_text())["done"] == 41
+    st.close()
+
+
+def test_the_cli_returns_non_zero_when_something_is_stale(tmp_path, capsys):
+    from {{ package_name }}.runstate import main
+
+    _etat(tmp_path, id="frais", updated_utc=_maintenant(-1), status="running")
+    assert main(["--data-root", str(tmp_path)]) == 0
+
+    _etat(tmp_path, id="mort", updated_utc=_maintenant(-9999), status="running")
+    assert main(["--data-root", str(tmp_path)]) == 1
+    assert "PÉRIMÉ" in capsys.readouterr().out
+
+
+def test_a_fresh_state_for_the_same_target_warns_but_does_not_refuse(tmp_path):
+    """La collision du 2026-08-16 : deux extractions identiques, plus d'une heure en parallèle, sans
+    qu'aucune puisse le savoir. On avertit — refuser casserait la reprise légitime, qui laisse
+    justement un état derrière elle."""
+    premier = RunState.open(kind="embeddings", id="c/e", total=10, unite="patient",
+                            data_root=tmp_path)
+    with pytest.warns(UserWarning, match="déjà en cours"):
+        second = RunState.open(kind="embeddings", id="c/e", total=10, unite="patient",
+                               data_root=tmp_path)
+    second.close()
+    premier.close()
+
+
+def test_no_warning_when_the_existing_state_is_stale(tmp_path):
+    """Une reprise après interruption trouve un état périmé : ce n'est pas un doublon."""
+    _etat(tmp_path, id="c/e", updated_utc=_maintenant(-9999), status="running")
+    with _sans_avertissement():
+        RunState.open(kind="embeddings", id="c/e", total=10, unite="patient",
+                      data_root=tmp_path).close()
+
+
+def _sans_avertissement():
+    import warnings
+
+    class _Ctx:
+        def __enter__(self):
+            self._cm = warnings.catch_warnings(record=True)
+            self._w = self._cm.__enter__()
+            warnings.simplefilter("always")
+            return self
+
+        def __exit__(self, *a):
+            messages = [str(x.message) for x in self._w if "déjà en cours" in str(x.message)]
+            self._cm.__exit__(*a)
+            assert not messages, f"avertissement inattendu : {messages}"
+            return False
+
+    return _Ctx()
+
+
+# --- SC-004 : le surcoût d'observation, mesuré par construction ----------------------------------
+
+
+def test_the_instrumentation_overhead_stays_under_one_percent(tmp_path):
+    """SC-004, dans sa formulation amendée du 2026-08-16.
+
+    La formulation initiale — comparer la durée d'un traitement instrumenté à celle du même sans
+    instrumentation — n'était pas mesurable : il aurait fallu deux extractions complètes, ~9 h de
+    MPS, pour établir un écart de 1 % sur une machine dont la charge varie de bien davantage. La
+    seule référence disponible l'illustre : les 4 h 36 du 16 août incluent 1 h 15 de concurrence
+    avec une extraction jumelle, et n'en sont donc pas une.
+
+    On mesure donc **par construction** : coût unitaire d'une écriture × nombre d'écritures d'un run
+    complet, rapporté à sa durée. Plus précis que la comparaison de deux longs runs, et le test
+    garde le critère vérifié à chaque exécution de la suite plutôt qu'une fois pour toutes.
+    """
+    # Référence réelle : extraction de st_mem+f849cc19feef, 138 083 signaux en 4 h 36 sur MPS.
+    unites, duree_s = 138_083, 4 * 3600 + 36 * 60
+    debit = unites / duree_s
+
+    st = RunState.open(kind="embeddings", id="banc/essai", total=unites, unite="patient",
+                       data_root=tmp_path, interval_s=0.0, interval_n=1)
+    n = 300
+    t0 = time.perf_counter()
+    for _ in range(n):
+        st.tick()  # interval_s=0 → écrit à chaque appel
+    cout_unitaire = (time.perf_counter() - t0) / n
+    st.close()
+
+    # Cadence réelle : la borne atteinte la première l'emporte. À ce débit, 200 unités prennent plus
+    # de 10 s, donc c'est la borne de TEMPS qui gouverne.
+    from {{ package_name }}.runstate import INTERVALLE_N, INTERVALLE_S
+
+    periode = min(INTERVALLE_S, INTERVALLE_N / debit)
+    n_ecritures = duree_s / periode
+    surcout = cout_unitaire * n_ecritures / duree_s
+
+    assert surcout < 0.01, (
+        f"surcoût projeté {surcout:.4%} — {n_ecritures:.0f} écritures à {cout_unitaire * 1e6:.0f} µs "
+        f"sur {duree_s / 3600:.1f} h"
+    )

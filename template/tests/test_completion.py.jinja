@@ -1,0 +1,30 @@
+"""Marqueur de complétion `{{ package_name }}.completion` (idempotence — skip-si-déjà-fait)."""
+
+import json
+
+from {{ package_name }}.completion import is_complete, mark_complete, marker_path
+
+
+def test_absent_avant_marquage(tmp_path):
+    assert not is_complete(tmp_path)
+
+
+def test_marque_puis_complet(tmp_path):
+    mark_complete(tmp_path, "cohort", "abc123", extra={"n": 42})
+    assert is_complete(tmp_path)
+    payload = json.loads(marker_path(tmp_path).read_text())
+    assert payload["kind"] == "cohort"
+    assert payload["id"] == "abc123"
+    assert payload["n"] == 42
+    assert "completed_at" in payload
+
+
+def test_duree_absente_par_defaut(tmp_path):
+    """Marqueur sans durée : reste valide (marqueurs antérieurs, backfill)."""
+    mark_complete(tmp_path, "experiment", "abc123")
+    assert "duration_s" not in json.loads(marker_path(tmp_path).read_text())
+
+
+def test_duree_tracee_et_arrondie(tmp_path):
+    mark_complete(tmp_path, "experiment", "abc123", duration_s=12.3456)
+    assert json.loads(marker_path(tmp_path).read_text())["duration_s"] == 12.3

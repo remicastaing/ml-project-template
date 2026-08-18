@@ -1,0 +1,48 @@
+# Cartes et index tenus par scripts/vault_index.py — par COMPLÉTION, jamais par régénération.
+#
+# Chaque bloc [[carte]] déclare : quelles notes (glob relatif au vault ; `_MOC.md` et `index.md`
+# sont toujours exclus), quelle carte doit les citer, dans quelle section accueillir celles qui
+# manquent, et dans quel ordre les y insérer. Le script n'écrit jamais ailleurs que dans cette
+# section d'accueil (ou dans la section désignée par le front matter `theme:` de la note), et ne
+# modifie aucune ligne existante : les résumés rédigés à la main restent à la main.
+#
+#   ordre = "nom"   → insertion triée sur le nom de fichier (dates AAAA-MM-JJ, ADR 0001-… se rangent seuls)
+#   ordre = "fin"   → ajout après le dernier item de la section (ordre d'arrivée)
+#   lien  = "chemin" → [[dossier/nom|Titre]] au lieu de [[nom]] (notes homonymes, ex. cours/*/index.md)
+
+[[carte]]
+notes = "concepts/*.md"
+carte = "concepts/_MOC.md"
+section = "À classer"          # une note qui déclare `theme:` va dans la section de ce nom
+ordre = "nom"
+
+[[carte]]
+notes = "lectures/*.md"
+carte = "lectures/_MOC.md"
+section = "Fiches"
+ordre = "fin"
+
+[[carte]]
+notes = "journal/*.md"
+carte = "journal/_MOC.md"
+section = "Entrées"
+ordre = "nom"
+
+[[carte]]
+notes = "decisions/*.md"
+carte = "index.md"
+section = "Décisions (ADR)"
+ordre = "nom"
+
+[[carte]]
+notes = "cours/*/index.md"
+carte = "cours/_MOC.md"
+section = "Cours disponibles"
+ordre = "fin"
+lien = "chemin"
+
+[[carte]]
+notes = "explorations/*.md"
+carte = "explorations/_MOC.md"
+section = "Explorations"
+ordre = "fin"

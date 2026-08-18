@@ -1,0 +1,24 @@
+# Commandes pixi — {{ project_name }}
+
+Toute commande passe par `pixi run …`. `pixi task list` documente chaque tâche en une ligne ; ce document en donne l'usage détaillé. Compléter au fil des specs, une section par étape du pipeline, dans l'ordre d'exécution.
+
+## Pipeline
+
+_À compléter : une section par tâche (`pixi run cohort`, `pixi run features`, …) — entrées, sorties, options, ordre._
+
+## Suivi et utilitaires
+
+```bash
+pixi run test                       # toute la suite ; pixi run test tests/test_x.py pour un fichier
+pixi run nb                         # éditeur de notebooks marimo
+pixi run progress                   # avancement des traitements longs en cours
+pixi run md-unwrap                  # déplie le Markdown hard-wrappé sous docs/ et specs/
+pixi run wikilink                   # audit des wikilinks du vault (--diff, --write)
+pixi run vault resolve|backlinks|tag <arg>   # interroge le graphe du vault
+pixi run vault-index                # cartes et index : ce qui manque (--diff, --write, --check)
+```
+
+- `progress` : avancement de tout traitement long en cours — unités faites sur total attendu, débit, heure de fin estimée, et **signalement des états périmés**. Chaque producteur écrit son propre état (`{{ package_name }}.runstate.RunState`), en continu et indépendamment de tout terminal. Un état non rafraîchi depuis plus que son intervalle est marqué périmé : c'est la seule façon de distinguer un traitement mort d'un traitement lent. Code 1 s'il en reste un.
+- `wikilink` : audite les liens internes du vault — mentions de concepts non liées, liens cassés, liens par chemin, concepts orphelins. Lexique dérivé des titres et `aliases:` de `docs/concepts/` ; exceptions dans `docs/.wikilex.toml`.
+- `vault` : `resolve <nom>` (vers quel fichier résout un wikilink), `backlinks <nom>` (qui cite cette note), `tag <tag>` (notes portant ce tag).
+- `vault-index` : complète les cartes `_MOC.md` et `index.md` avec les notes absentes, d'après `docs/.vault-index.toml`, sans modifier une ligne existante ; le résumé vient du front matter `summary:` sinon du titre, `theme:` désigne la section d'accueil.

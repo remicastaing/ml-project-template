@@ -1,0 +1,43 @@
+# Graine de constitution spec-kit — {{ project_name }}
+
+> À coller dans `/speckit.constitution` après `specify init . --ai claude`. Dix principes d'**ingénierie** seulement : la conception de l'étude (cohorte, baseline, métriques) vit dans `docs/reference/planification.md` et dans les critères d'acceptation des specs, pas ici — une constitution qui parle du domaine devient un texte qu'on cite sans le vérifier.
+
+## Core Principles
+
+### I. Test-First
+Toute fonction de transformation de données (ingestion, cohorte, labels, features) DOIT s'accompagner de tests, écrits avant ou avec l'implémentation. Les invariants critiques sont des assertions exécutables dans `tests/`, jamais des intentions dans des commentaires.
+
+### II. Invariants de pipeline enforced par tests
+Les invariants méthodologiques du projet (unité de split, anti-fuite temporelle — voir `CLAUDE.md`) DOIVENT être vérifiés par des tests automatiques, jamais laissés au jugement. Un pipeline sans ces assertions est non conforme, quelle que soit sa sortie apparente.
+
+### III. Déterminisme et reproductibilité
+Seeds fixés et documentés pour chaque opération non déterministe. Environnement verrouillé par `pixi.toml`/`pixi.lock`. Mêmes entrées → mêmes sorties.
+
+### IV. Configuration, pas de valeurs en dur
+Chemins, horizons, fenêtres, codes : tout paramétrable. Aucun chemin de données, identifiant ni secret dans le code source ; `DATA_ROOT` vient de `.env`, les paramètres d'un TOML ou de la CLI.
+
+### V. Séparation des étapes
+Ingestion / cohorte / features / modélisation sont des étapes distinctes à interfaces explicites. Les artefacts intermédiaires sont des fichiers Parquet à schéma documenté. Une étape ne dépend que des artefacts de la précédente, jamais de son état interne.
+
+### VI. Simplicité et réutilisation
+L'implémentation la plus simple qui satisfait les critères d'acceptation. Réutiliser avant de construire ; trois usages concrets avant toute généralisation.
+
+### VII. Inspectabilité
+Chaque étape émet un rapport de synthèse lisible (comptages, distributions, contrôles de cohérence). Les résultats sont auditables sans relancer le pipeline.
+
+### VIII. Gouvernance des données
+Données et dérivés hors du dépôt git et hors de tout service externe. `.gitignore` couvre les données et `.env`. Vérifiable mécaniquement.
+
+### IX. Traçabilité
+Code versionné ; chaque résultat référence le commit qui l'a produit. Version des données figée (snapshot ou hash). Décisions non triviales consignées en ADR dans `docs/decisions/`. Un artefact est identifié par le hash de ses paramètres, et une étape terminée le signale par un marqueur écrit en dernier.
+
+### X. Observabilité des traitements longs
+Tout traitement de plus de quelques minutes expose un avancement persistant (`{{ package_name }}.runstate`) — unités faites, débit, fin estimée — lisible à la demande et indépendant de tout terminal. Un état non rafraîchi est marqué périmé. Cette brique se livre avant le premier entraînement, pas après le premier incident.
+
+## Data Governance
+`DATA_ROOT` est défini dans `.env` (listé dans `.gitignore`). Structure attendue : `$DATA_ROOT/raw/` (sources, jamais partagées) et `$DATA_ROOT/derived/` (artefacts calculés, mêmes contraintes).
+
+## Governance
+Cette constitution PRIME sur tout autre document pour les questions d'ingénierie. Amendement : un ADR, une mise à jour de ce fichier avec bump de version (MAJOR : suppression ou redéfinition d'un principe ; MINOR : ajout ; PATCH : reformulation), une revue d'impact. Chaque plan et chaque implémentation incluent un « Constitution Check » ; toute violation est justifiée dans « Complexity Tracking ».
+
+**Version** : 1.0.0
