@@ -76,5 +76,6 @@ _tasks:
       test -d .specify/memory && cp .claude/constitution-seed.md .specify/memory/constitution.md
       || echo ">>> constitution : copier .claude/constitution-seed.md vers .specify/memory/constitution.md après 'specify init'"
     when: "{{ _copier_operation == 'copy' }}"
-  - command: git add -A && git commit -qm "chore: projet instancié depuis ml-project-template {{ _copier_answers._commit }}"
+  - command: >-
+      git add -A && git commit -qm "chore: projet instancié depuis ml-project-template {{ _copier_answers._commit }}"
     when: "{{ _copier_operation == 'copy' }}"
