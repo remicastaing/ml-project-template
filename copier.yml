@@ -1,10 +1,11 @@
 # ml-project-template — gabarit copier d'un projet de machine learning piloté par specs,
 # exécuté par Claude Code, documenté dans un vault Obsidian (docs/) et reproductible par pixi.
 #
-#   copier copy gh:<toi>/ml-project-template mon-projet     # instancier
-#   copier update                                            # repropager les évolutions du gabarit
+#   copier copy --trust gh:remicastaing/ml-project-template mon-projet   # instancier (les _tasks exigent --trust)
+#   copier update --trust                                                # repropager les évolutions du gabarit
 #
-# Le contenu instancié vit sous template/ ; ce fichier ne contient que les questions.
+# Le contenu instancié vit sous template/ ; ce fichier contient les questions et les tâches
+# de mise en place, exécutées dans le projet généré à la création seulement (pas à l'update).
 
 _subdirectory: template
 _min_copier_version: "9.0.0"
@@ -53,3 +54,27 @@ author:
   type: str
   help: Auteur (git)
   default: ""
+
+# ---- Mise en place automatique (création seulement) ------------------------------------------
+# Chaque tâche s'exécute dans le projet généré. Les deux tâches spec-kit sont tolérantes : sans
+# uv ou sans réseau elles laissent un message au lieu d'échouer, et le README dit comment finir.
+_tasks:
+  - command: git init -q
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: cp -n .env.example .env
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: chmod +x scripts/md_unwrap_hook.sh scripts/wikilink_hook.sh scripts/vault_index_hook.sh
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: pixi install
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: >-
+      (command -v specify >/dev/null 2>&1 || uv tool install specify-cli --from git+https://github.com/github/spec-kit.git)
+      && specify init --here --force --integration claude --script sh --ignore-agent-tools
+      || echo ">>> spec-kit non installé : lancer plus tard 'uv tool install specify-cli --from git+https://github.com/github/spec-kit.git && specify init --here --force --integration claude --script sh'"
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: >-
+      test -d .specify/memory && cp .claude/constitution-seed.md .specify/memory/constitution.md
+      || echo ">>> constitution : copier .claude/constitution-seed.md vers .specify/memory/constitution.md après 'specify init'"
+    when: "{{ _copier_operation == 'copy' }}"
+  - command: git add -A && git commit -qm "chore: projet instancié depuis ml-project-template {{ _copier_answers._commit }}"
+    when: "{{ _copier_operation == 'copy' }}"
