@@ -5,13 +5,13 @@ Gabarit **copier** d'un projet de machine learning tel qu'AFIB-Predict l'a stabi
 ## Utiliser
 
 ```bash
-copier copy /chemin/vers/ml-project-template mon-projet     # ou gh:<compte>/ml-project-template
+copier copy gh:remicastaing/ml-project-template mon-projet   # ou le chemin local du clone
 cd mon-projet && cp .env.example .env && pixi install && pixi run test
 git init && git add -A && git commit -m "chore: projet instancié depuis ml-project-template"
 uv tool install specify-cli --from git+https://github.com/github/spec-kit.git && specify init . --ai claude
 ```
 
-Puis dans Claude Code : `/speckit.constitution` en collant `.claude/constitution-seed.md`, et l'installation du plugin de skills (`project-kit`).
+Puis dans Claude Code : `/speckit.constitution` en collant `.claude/constitution-seed.md`, et l'installation du plugin de skills (`/plugin marketplace add remicastaing/project-kit` puis `/plugin install vaultkit@project-kit`).
 
 Quand le gabarit évolue : `copier update` dans le projet repropage les changements (les réponses sont dans `.copier-answers.yml`).
 
